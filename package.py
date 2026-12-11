@@ -118,6 +118,7 @@ def main() -> int:
   旋轉鏡像  Z           右鍵 / 滾輪   B / X / RB
   落下      X / Space   左鍵          A
   選單/暫停 Esc                        Start
+  退出遊戲  右上「退出」／暫停選單 → 退出遊戲
   觸控：下方六個按鈕（Android）
 
 """
@@ -190,7 +191,10 @@ def main() -> int:
   Linkx.sh     PortMaster 啟動器（依次試 wayland → x11 → 自動）
 
 手掣：Godot 直接讀 /dev/input，唔需要 SDL 對應；十字鍵／左類比移動，
-      A 落下，B／X 旋轉，Start 暫停。
+      A 落下，B／X 旋轉，Start 暫停，暫停選單有「退出遊戲」。
+
+如果方塊睇落發白／透光（部分 Mali/Panfrost 驅動嘅 alpha blending）：
+  建立空檔案 Linkx/conf/no_glow 就會關掉外發光（或者自己 export LINKX_NO_GLOW=1）。
 如果黑畫面：睇 Linkx/log.txt，多數係 display driver；可以自己試
   ./linkx --display-driver x11 --verbose
 """, encoding="utf-8")

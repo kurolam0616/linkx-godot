@@ -57,6 +57,7 @@ var dir_state := [{"dir": 0, "t": 0.0}, {"dir": 0, "t": 0.0}]
 
 func _ready() -> void:
 	_setup_actions()
+	Art.prebake()
 	ai = LinkxAI.new(engine)
 	snd = Sfx.new()
 	add_child(snd)
@@ -90,6 +91,15 @@ func _mk_sb(col: Color, radius: float, border: Color, bw: float,
 
 func _soft_sb(radius: float = 18.0) -> StyleBoxFlat:
 	return _mk_sb(Color(0, 0, 0, 0.28), radius, Color(1, 1, 1, 0.06), 1.0)
+
+
+func _board_sb() -> StyleBoxFlat:
+	var sb := _mk_sb(LK.C_PANEL, 30.0, LK.C_BORDER, 1.5, Color(0, 0, 0, 0.55), 26)
+	sb.content_margin_left = LK.PANEL_PAD
+	sb.content_margin_top = LK.PANEL_PAD
+	sb.content_margin_right = LK.PANEL_PAD
+	sb.content_margin_bottom = LK.PANEL_PAD
+	return sb
 
 
 func _card_sb() -> StyleBoxFlat:
@@ -156,7 +166,7 @@ func _build_stage() -> void:
 	var hb := HBoxContainer.new()
 	hb.anchor_left = 1.0
 	hb.anchor_right = 1.0
-	hb.offset_left = -640.0
+	hb.offset_left = -800.0
 	hb.offset_right = -58.0
 	hb.offset_top = 12.0
 	hb.offset_bottom = 84.0
@@ -181,6 +191,12 @@ func _build_stage() -> void:
 	menu_btn.radius = 12.0
 	menu_btn.pressed.connect(_open_pause)
 	hb.add_child(menu_btn)
+
+	var quit_btn := GradButton.new("退出", GradButton.KIND_ICON, 26)
+	quit_btn.custom_minimum_size = Vector2(124, 68)
+	quit_btn.radius = 12.0
+	quit_btn.pressed.connect(_quit)
+	hb.add_child(quit_btn)
 
 	# ---- status banner
 	var banner := HBoxContainer.new()
@@ -210,11 +226,15 @@ func _build_stage() -> void:
 	tray_panels.append(_build_tray(1))
 	arena.add_child(tray_panels[0])
 
+	var board_panel := PanelContainer.new()
+	board_panel.custom_minimum_size = Vector2(LK.PANEL, LK.PANEL)
+	board_panel.add_theme_stylebox_override("panel", _board_sb())
 	board = BoardView.new()
 	board.column_changed.connect(_on_column_changed)
 	board.drop_requested.connect(_try_drop)
 	board.rotate_requested.connect(_rotate)
-	arena.add_child(board)
+	board_panel.add_child(board)
+	arena.add_child(board_panel)
 
 	tray_panels.append(_build_tray(2))
 	arena.add_child(tray_panels[1])
@@ -467,11 +487,16 @@ func _build_pause_overlay() -> void:
 	resume.custom_minimum_size = Vector2(0, 82)
 	resume.pressed.connect(_resume)
 	vb.add_child(resume)
-	var quit := GradButton.new("返回主選單", GradButton.KIND_GHOST, 26)
+	var back := GradButton.new("返回主選單", GradButton.KIND_GHOST, 26)
+	back.custom_minimum_size = Vector2(0, 68)
+	back.pressed.connect(_show_title)
+	vb.add_child(back)
+
+	var quit := GradButton.new("退出遊戲", GradButton.KIND_GHOST, 26)
 	quit.custom_minimum_size = Vector2(0, 68)
-	quit.pressed.connect(_show_title)
+	quit.pressed.connect(_quit)
 	vb.add_child(quit)
-	pause_buttons = [resume, quit]
+	pause_buttons = [resume, back, quit]
 
 
 func _build_touch_bar() -> void:
@@ -908,6 +933,12 @@ func _resume() -> void:
 	_refresh_hud()
 	if engine.turn == 1 and not two_p:
 		_cpu_turn()
+
+
+func _quit() -> void:
+	run_id += 1
+	if is_inside_tree():
+		get_tree().quit()
 
 
 func _toggle_sound() -> void:

@@ -2,13 +2,16 @@ class_name Art
 extends RefCounted
 
 ## Procedural art: the glass-gradient tiles, glows and font handles.
-## Everything is baked once at boot into ImageTextures so the board can just
-## blit them, exactly like the canvas build drew gradients per tile.
+## Everything is baked into ImageTextures.  Both textures are power-of-two
+## (128 / 256) on purpose: a few handheld GL stacks render NPOT textures badly,
+## and the tile used to be generated lazily inside BoardView._draw(), which could
+## stall (and flash) the very frame a piece appeared.  Art.prebake() now builds
+## every texture once at boot, before the first frame is drawn.
 
-const TEX := 96          # tile texture resolution
+const TEX := 128          # tile texture resolution (power of two)
 const U := float(TEX) / 44.0   # the reference drew a 44px tile
-const GPAD := 32         # glow padding in texture pixels
-const BLUR := 17.0
+const GPAD := 64          # glow padding in texture pixels -> 128 + 2*64 = 256
+const BLUR := 23.0
 
 static var _tiles := {}
 static var _glows := {}
@@ -16,6 +19,15 @@ static var _blobs := {}
 static var _font_reg: Font = null
 static var _font_bold: Font = null
 static var _font_logo: Font = null
+
+
+## Build every texture the game can ask for.  Call this once from _ready().
+static func prebake() -> void:
+	for who in [1, 2]:
+		for win in [false, true]:
+			tile(who, win)
+		glow(who)
+	glowc(Color(1, 1, 1, 1.0))
 
 
 static func _sdf(p: Vector2, half: Vector2, r: float) -> float:
@@ -31,6 +43,10 @@ static func _blend_rgb(dst: Color, src: Color, w: float) -> Color:
 		dst.a)
 
 
+static func tile_base(who: int) -> Color:
+	return LK.C_P1_BASE if who == 1 else LK.C_P2_BASE
+
+
 static func tile(who: int, win: bool) -> Texture2D:
 	var key := "%d_%s" % [who, str(win)]
 	if _tiles.has(key):
@@ -38,7 +54,7 @@ static func tile(who: int, win: bool) -> Texture2D:
 	var top := LK.C_P1_TOP if who == 1 else LK.C_P2_TOP
 	var base := LK.C_P1_BASE if who == 1 else LK.C_P2_BASE
 	var dark := LK.C_P1_DARK if who == 1 else LK.C_P2_DARK
-	var stroke_w := (5.45 if win else 2.6)
+	var stroke_w := (5.45 if win else 2.6) * (U / (96.0 / 44.0))
 	var stroke := Color(1, 1, 1, 1.0 if win else 0.45)
 
 	var img := Image.create(TEX, TEX, false, Image.FORMAT_RGBA8)

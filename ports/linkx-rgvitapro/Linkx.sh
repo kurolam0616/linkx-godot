@@ -50,6 +50,11 @@ mkdir -p "$XDG_CACHE_HOME"
 unset SDL_VIDEODRIVER
 unset SDL_AUDIODRIVER
 
+# 簡單繪圖模式：如果方塊睇落發白／透光（部分 Mali/Panfrost 驅動嘅 blending），
+# 喺 conf/ 放一個叫 no_glow 嘅空檔案就會關掉外發光，或者自己 export LINKX_NO_GLOW=1
+[ -f "$CONFDIR/no_glow" ] && export LINKX_NO_GLOW=1
+echo "LINKX_NO_GLOW=${LINKX_NO_GLOW:-0}"
+
 RES="${DISPLAY_WIDTH:-1920}x${DISPLAY_HEIGHT:-1080}"
 
 # 依次試 wayland → x11 → 由 Godot 自己揀

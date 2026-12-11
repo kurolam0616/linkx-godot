@@ -1,8 +1,12 @@
 class_name BoardView
 extends Control
 
-## The 9x9 arena: glass panel, grid, tiles with baked gradients + glow,
-## ghost preview, drop/particle animations and the winning connection line.
+## The 9x9 arena: grid, tiles with baked gradients + glow, ghost preview,
+## drop/particle animations and the winning connection line.
+##
+## This control draws ONLY the board contents and clips them, exactly like the
+## original <canvas>: the glass panel + shadow live in the PanelContainer above,
+## and a falling tile never bleeds over the trays/header.
 
 signal column_changed(c: int)
 signal drop_requested
@@ -10,7 +14,6 @@ signal rotate_requested
 
 const C := LK.CELL
 const B := LK.BOARD
-const P := LK.PANEL_PAD
 
 var engine: LinkxEngine = null
 var sel_shape := 0
@@ -25,28 +28,17 @@ var drops: Array = []
 var particles: Array = []
 var shake := 0.0
 
-var _sb_panel: StyleBoxFlat
-var _sb_board: StyleBoxFlat
-var _sb_guide_lr: StyleBoxFlat
-var _sb_guide_tb: StyleBoxFlat
 var _cache := {}
+## Escape hatch for GPUs whose blending looks wrong: LINKX_NO_GLOW=1 kills the
+## outer glow (tiles become plain rounded blocks, everything else unchanged).
+var no_glow := false
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(LK.PANEL, LK.PANEL)
+	no_glow = OS.get_environment("LINKX_NO_GLOW") == "1"
+	custom_minimum_size = Vector2(LK.BOARD, LK.BOARD)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-
-
-func _ready() -> void:
-	_sb_panel = StyleBoxFlat.new()
-	_sb_panel.bg_color = LK.C_PANEL
-	_sb_panel.set_corner_radius_all(30)
-	_sb_panel.set_border_width_all(int(1))
-	_sb_panel.border_color = LK.C_BORDER
-	_sb_panel.shadow_color = Color(0, 0, 0, 0.55)
-	_sb_panel.shadow_size = 26
-	_sb_panel.shadow_offset = Vector2(0, 22)
-	_sb_board = _sb(LK.C_BOARD_BG, 15.0)
+	clip_contents = true
 
 
 func _sb(col: Color, r: float) -> StyleBoxFlat:
@@ -111,15 +103,13 @@ func clear_fx() -> void:
 func _draw() -> void:
 	if engine == null:
 		return
-	draw_style_box(_sb_panel, Rect2(Vector2.ZERO, size))
 
-	var off := Vector2(P, P)
 	if shake > 0.2:
-		off += Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) * 0.5
-	draw_set_transform(off)
+		draw_set_transform(Vector2(randf_range(-shake, shake),
+				randf_range(-shake, shake)) * 0.5)
 
 	# board backdrop
-	draw_style_box(_sb_board, Rect2(0, 0, B, B))
+	draw_style_box(_sb(LK.C_BOARD_BG, 15.0), Rect2(0, 0, B, B))
 	# edge connection guides
 	draw_rect(Rect2(0, 0, 6, B), Color(0.219608, 0.741176, 0.972549, 0.07))
 	draw_rect(Rect2(B - 6, 0, 6, B), Color(0.219608, 0.741176, 0.972549, 0.07))
@@ -131,7 +121,7 @@ func _draw() -> void:
 	var cell_hi := _sb(Color(1, 1, 1, 0.055), 10.5)
 	var border := _sb(Color(0, 0, 0, 0), 10.5)
 	border.draw_center = false
-	border.set_border_width_all(int(2))
+	border.set_border_width_all(2)
 	border.border_color = Color(1, 1, 1, 0.045)
 	for r in range(9):
 		for c in range(9):
@@ -146,12 +136,20 @@ func _draw() -> void:
 	var win_set := {}
 	for i in win_cells:
 		win_set[int(i)] = true
+	var tiles: Array = []
 	for r in range(9):
 		for c in range(9):
 			var v := engine.get_cell(c, r)
 			if v > 0:
-				var yoff := float(drop_map.get(Vector2i(c, r), 0.0))
-				_draw_tile(c, r, v, yoff, win_set.has(r * 9 + c))
+				tiles.append([c, r, v, float(drop_map.get(Vector2i(c, r), 0.0)),
+						win_set.has(r * 9 + c)])
+	# two passes: every glow first, then every tile face.  A single pass would
+	# paint each tile's glow over its neighbour's face, which reads as washed-out
+	# / semi-transparent tiles in dense stacks.
+	for t: Array in tiles:
+		_draw_tile_glow(t[0], t[1], t[2], t[3], t[4])
+	for t: Array in tiles:
+		_draw_tile_face(t[0], t[1], t[2], t[3], t[4])
 
 	# winning connection line
 	if not win_cells.is_empty():
@@ -173,16 +171,23 @@ func _draw() -> void:
 
 	# particles
 	for p: Dictionary in particles:
+		var pc: Color = p["col"]
 		draw_circle(Vector2(float(p["x"]), float(p["y"])), float(p["size"]),
-				Color((p["col"] as Color).r, (p["col"] as Color).g, (p["col"] as Color).b, float(p["a"])))
+				Color(pc.r, pc.g, pc.b, float(p["a"])))
 
 	draw_set_transform(Vector2.ZERO)
 
 
-func _draw_tile(c: int, r: int, who: int, yoff: float, is_win: bool) -> void:
+func _tile_rect(c: int, r: int, yoff: float) -> Rect2:
 	var s := C - 12.0
-	var rect := Rect2(float(c) * C + 6.0, float(r) * C + 6.0 + yoff, s, s)
-	var infl := s * float(Art.GPAD) / float(Art.TEX)
+	return Rect2(float(c) * C + 6.0, float(r) * C + 6.0 + yoff, s, s)
+
+
+func _draw_tile_glow(c: int, r: int, who: int, yoff: float, is_win: bool) -> void:
+	if no_glow and not is_win:
+		return
+	var rect := _tile_rect(c, r, yoff)
+	var infl := rect.size.x * float(Art.GPAD) / float(Art.TEX)
 	var gtex: Texture2D
 	var mod := Color(1, 1, 1, 1)
 	if is_win:
@@ -192,6 +197,13 @@ func _draw_tile(c: int, r: int, who: int, yoff: float, is_win: bool) -> void:
 		gtex = Art.glow(who)
 	draw_texture_rect(gtex, Rect2(rect.position - Vector2(infl, infl),
 			rect.size + Vector2(infl, infl) * 2.0), false, mod)
+
+
+func _draw_tile_face(c: int, r: int, who: int, yoff: float, is_win: bool) -> void:
+	var rect := _tile_rect(c, r, yoff)
+	# opaque base first: keeps the tile readable even if a driver mishandles the
+	# scaled texture, and gives the rounded corners a solid backing.
+	draw_style_box(_sb(Art.tile_base(who), 13.5), rect)
 	draw_texture_rect(Art.tile(who, is_win), rect, false)
 
 
@@ -223,7 +235,7 @@ func _draw_ghost() -> void:
 			draw_style_box(_sb(Color(bad.r, bad.g, bad.b, 0.15), 12.0), rect)
 			var b := _sb(Color(0, 0, 0, 0), 12.0)
 			b.draw_center = false
-			b.set_border_width_all(int(2))
+			b.set_border_width_all(2)
 			b.border_color = Color(bad.r, bad.g, bad.b, 0.65)
 			draw_style_box(b, rect)
 
@@ -274,11 +286,9 @@ func _dash_rrect(rect: Rect2, radius: float, col: Color, w: float, dash: float, 
 
 # ------------------------------------------------------------------- input
 func _col_at(pos: Vector2) -> int:
-	var x := pos.x - P
-	var y := pos.y - P
-	if y < 0.0 or y > B:
+	if pos.y < 0.0 or pos.y > B:
 		return -1
-	return clampi(int(floor(x / C)), 0, 8)
+	return clampi(int(floor(pos.x / C)), 0, 8)
 
 
 func _gui_input(event: InputEvent) -> void:

@@ -53,6 +53,13 @@ package.py               打包交付物到 /workspace/03-deliverables/linkx-god
 
 方向用自家 repeat（0.32s 延遲 → 0.10s 連發），類比同數位共用同一條路徑。
 
+退出：標題／遊戲畫面右上「退出」，或者暫停選單（Esc / Start）→「退出遊戲」。
+
+繪圖：方塊外發光分兩趟畫（先全部 glow，再全部面），否則每個方塊嘅 glow 會蓋到鄰居個面，
+密堆時睇落會似「半透明」。方塊貼圖係 POT（128 / 256），boot 時一次 bake 好，
+每塊面下面仲有一層實色圓角 rect 做保險。部分 Mali/Panfrost 驅動如果仍然怪，
+可以 `LINKX_NO_GLOW=1`（掌機版放 `Linkx/conf/no_glow`）關掉外發光。
+
 ## 建置
 
 ```bash
