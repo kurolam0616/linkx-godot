@@ -1,0 +1,8 @@
+.godot/
+build/
+*.tmp
+*.zip
+*.tar.gz
+*.apk
+*.idsig
+*.keystore
