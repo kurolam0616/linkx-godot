@@ -87,7 +87,30 @@ def make_icon(path: Path, size: int = 256) -> None:
     img.save(path)
 
 
+def check_fonts() -> int:
+    """Fail the packaging step if any character used in the game is missing
+    from the subset font (that shows up as tofu boxes on the device)."""
+    from fontTools.ttLib import TTFont
+
+    chars = set()
+    for f in list(ROOT.rglob("*.gd")) + list(ROOT.rglob("*.tscn")):
+        chars |= set(f.read_text(encoding="utf-8"))
+    chars = {c for c in chars if ord(c) >= 32}
+    bad = 0
+    for name in ("Regular", "Bold"):
+        cmap = set(TTFont(ROOT / "fonts" / f"Linkx-{name}.ttf").getBestCmap().keys())
+        missing = sorted(c for c in chars if ord(c) not in cmap)
+        if missing:
+            bad += len(missing)
+            print(f"  !! {name} 缺少字形: {''.join(missing)}", file=sys.stderr)
+    print(f"font coverage: {len(chars)} chars used, missing {bad}")
+    return bad
+
+
 def main() -> int:
+    if check_fonts():
+        print("字型缺字 — 先跑 tools_mkfont.py 重做子集", file=sys.stderr)
+        return 1
     for p in (LINUX, WIN, ARM, APK):
         if not p.exists():
             print(f"缺少 {p} — 先跑 ./build.sh", file=sys.stderr)
@@ -115,10 +138,12 @@ def main() -> int:
 操作
   欄位      ← →        滑鼠移動      十字鍵 ← → ／左類比
   選方塊    ↑ ↓        點側欄        十字鍵 ↑ ↓ ／左類比
-  旋轉鏡像  Z / K       右鍵 / 滾輪   B / X / RB
+  旋轉鏡像  Z / K       右鍵 / 滾輪   B / X / RB（順時針）  LB（逆時針）
   落下      X / Space   左鍵          A（或 Y）
   選單/暫停 Esc                        Start
-  退出遊戲  右上「退出」／暫停選單 → 退出遊戲
+  返回      —                          Back / Select
+  退出遊戲  右上「退出」／主選單「退出遊戲」／暫停選單 → 退出遊戲
+            手柄強制退出：長按 Start + Select 0.6 秒（任何畫面）
   觸控：下方六個按鈕（Android）
 
 """

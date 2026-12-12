@@ -94,7 +94,8 @@ func _run() -> void:
 	await _tap(JOY_BUTTON_DPAD_LEFT)
 	ok(main.menu_i == 0 and main.first_turn == 0, "left walks back to the P1 starter")
 	await _tap(JOY_BUTTON_DPAD_UP)
-	ok(main.menu_i == 3, "dpad up from the first item wraps to the last")
+	ok(main.menu_i == main.menu.size() - 1,
+			"dpad up from the first item wraps to the last (%d)" % main.menu.size())
 	await _tap(JOY_BUTTON_DPAD_DOWN)
 	ok(main.menu_i == 0, "dpad down from the last item wraps to the first")
 	await _tap(JOY_BUTTON_DPAD_DOWN)
@@ -121,7 +122,9 @@ func _run() -> void:
 	await _tap(JOY_BUTTON_X)
 	ok(main.oiw[0] == 2, "X rotates")
 	await _tap(JOY_BUTTON_RIGHT_SHOULDER)
-	ok(main.oiw[0] == 3, "RB rotates")
+	ok(main.oiw[0] == 3, "RB rotates clockwise")
+	await _tap(JOY_BUTTON_LEFT_SHOULDER)
+	ok(main.oiw[0] == 2, "LB rotates counter-clockwise")
 	main.selw[0] = 1
 	main.oiw[0] = 0
 	await _frames(2)
@@ -190,6 +193,25 @@ func _run() -> void:
 	await _tap(JOY_BUTTON_A)
 	await _frames(3)
 	ok(main.engine.occupancy() >= 2, "P2 drops with the pad")
+
+	print("--- force quit combo ---")
+	ok(main._exit_hold == 0.0, "no force-quit hold at rest")
+	_joy(JOY_BUTTON_START, true)
+	_joy(JOY_BUTTON_BACK, true)
+	await _frames(8)
+	ok(main._exit_hold > 0.0, "Start+Select starts the force-quit timer")
+	_joy(JOY_BUTTON_BACK, false)
+	await _frames(4)
+	ok(main._exit_hold == 0.0, "releasing Select resets the timer")
+	_joy(JOY_BUTTON_START, false)
+	await _frames(2)
+
+	print("--- title has a quit entry ---")
+	main._show_title()
+	await _frames(3)
+	ok(main.menu.size() == 5, "title menu has 5 entries (4 + 退出遊戲)")
+	ok(main.menu[4] is GradButton and main.menu[4].label_text == "退出遊戲",
+			"the last title entry is 退出遊戲")
 
 	print("----------------------------------------")
 	print("checks: %d   failures: %d" % [checks, fails])

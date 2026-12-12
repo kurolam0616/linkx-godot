@@ -35,6 +35,7 @@ var toast_t := 0.0
 var sound_btn: GradButton
 var pad_status: Label
 var _pad_tick := 0.0
+var _exit_hold := 0.0
 
 var title_ov: Control
 var over_ov: Control
@@ -252,11 +253,11 @@ func _build_stage() -> void:
 	hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(hints)
 	for t in [
-		"← → / 滑鼠：選欄位",
-		"↑ ↓ / 側欄：選方塊",
-		"Z / 右鍵 / 滾輪：旋轉",
-		"X / Space / 左鍵：落下",
-		"手柄：十字鍵移動 · A 落下 · B 旋轉 · Start 選單",
+		"← → ／滑鼠：選欄位",
+		"↑ ↓ ／側欄：選方塊",
+		"Z／K · 右鍵 · 滾輪：旋轉",
+		"X／Space／左鍵：落下",
+		"手柄：十字鍵移動 · A 落下 · X／B 旋轉 · LB／RB 左右旋轉 · Start 選單",
 	]:
 		hints.add_child(_mk_label(t, 21, LK.C_TEXT_DIM))
 
@@ -411,6 +412,11 @@ func _build_title_overlay() -> void:
 	pvp.pressed.connect(func() -> void: _start_game(true))
 	vb.add_child(pvp)
 
+	var quit_app := GradButton.new("退出遊戲", GradButton.KIND_GHOST, 24)
+	quit_app.custom_minimum_size = Vector2(0, 58)
+	quit_app.pressed.connect(_quit)
+	vb.add_child(quit_app)
+
 	var hint := _mk_label("鍵盤 · 滑鼠 · 手柄 · 觸控", 20, LK.C_TEXT_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(hint)
@@ -419,7 +425,7 @@ func _build_title_overlay() -> void:
 	pad_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(pad_status)
 
-	title_buttons = [b1, b2, cpu, pvp]
+	title_buttons = [b1, b2, cpu, pvp, quit_app]
 
 
 func _build_over_overlay() -> void:
@@ -457,7 +463,7 @@ func _build_over_overlay() -> void:
 		var lbl := _mk_label("", 21, LK.player_main(p))
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bv.add_child(lbl)
-		var val := _mk_label("0", 44, LK.player_main(p), true)
+		var val := _mk_label("0", 52, LK.player_main(p), true)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bv.add_child(val)
 		grid.add_child(box)
@@ -503,6 +509,10 @@ func _build_pause_overlay() -> void:
 	quit.custom_minimum_size = Vector2(0, 68)
 	quit.pressed.connect(_quit)
 	vb.add_child(quit)
+
+	var tip := _mk_label("長按 Start + Select 亦可強制退出", 18, Color(1, 1, 1, 0.35))
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(tip)
 	pause_buttons = [resume, back, quit]
 
 
@@ -547,6 +557,7 @@ var pad_map := {
 	"down": [JOY_BUTTON_DPAD_DOWN],
 	"drop": [JOY_BUTTON_A, JOY_BUTTON_Y],
 	"rotate": [JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER],
+	"rotate_ccw": [JOY_BUTTON_LEFT_SHOULDER],
 	"menu": [JOY_BUTTON_START],
 	"cancel": [JOY_BUTTON_BACK],
 }
@@ -626,6 +637,7 @@ func _setup_actions() -> void:
 	_add_action("lk_down", [KEY_DOWN, KEY_S], pad_map["down"] + [JOY_BUTTON_DPAD_DOWN],
 			[JOY_AXIS_LEFT_Y, 1.0])
 	_add_action("lk_rotate", [KEY_Z, KEY_K], pad_map["rotate"])
+	_add_action("lk_rotate_ccw", [KEY_L], pad_map["rotate_ccw"])
 	_add_action("lk_drop", [KEY_X, KEY_SPACE, KEY_ENTER, KEY_J], pad_map["drop"])
 	_add_action("lk_menu", [KEY_ESCAPE], pad_map["menu"])
 	_add_action("lk_cancel", [KEY_BACKSPACE], pad_map["cancel"])
@@ -673,6 +685,39 @@ func _input(event: InputEvent) -> void:
 		print("[pad] axis %d = %.2f" % [event.axis, event.axis_value])
 
 
+## Raw joypad polling: works even if the InputMap binding misses the pad
+## (device id, odd button numbering) — the D-pad, the left stick and the
+## hat-as-buttons variants are all folded into one -1..1 value per axis.
+func _raw_pad_axis(axis: int) -> float:
+	var best := 0.0
+	for dev in Input.get_connected_joypads():
+		var a := 0.0
+		if axis == 0:
+			a = Input.get_joy_axis(dev, JOY_AXIS_LEFT_X)
+			if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT):
+				a = -1.0
+			elif Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT):
+				a = 1.0
+		else:
+			a = Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)
+			if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP):
+				a = -1.0
+			elif Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN):
+				a = 1.0
+		if absf(a) > absf(best):
+			best = a
+	return best
+
+
+func _dir(axis: int) -> float:
+	var v := Input.get_axis("lk_left" if axis == 0 else "lk_up",
+			"lk_right" if axis == 0 else "lk_down")
+	var raw := _raw_pad_axis(axis)
+	if absf(raw) > absf(v):
+		v = raw
+	return v
+
+
 func _step_dir(id: int, value: float, delta: float, cb: Callable) -> void:
 	var st: Dictionary = dir_state[id]
 	var d := 0
@@ -695,7 +740,26 @@ func _step_dir(id: int, value: float, delta: float, cb: Callable) -> void:
 			cb.call(d)
 
 
+func _force_quit_combo(delta: float) -> void:
+	# Start + Select（或鍵盤 Esc + Backspace）長按 0.6 秒 → 強制退出
+	var held := Input.is_action_pressed("lk_menu") and Input.is_action_pressed("lk_cancel")
+	if not held:
+		for dev in Input.get_connected_joypads():
+			if Input.is_joy_button_pressed(dev, JOY_BUTTON_START) \
+					and Input.is_joy_button_pressed(dev, JOY_BUTTON_BACK):
+				held = true
+				break
+	if not held:
+		_exit_hold = 0.0
+		return
+	_exit_hold += delta
+	if _exit_hold >= 0.6:
+		print("[quit] Start+Select 長按 -> 退出")
+		_quit()
+
+
 func _process(delta: float) -> void:
+	_force_quit_combo(delta)
 	_pad_tick += delta
 	if _pad_tick > 1.0:
 		_pad_tick = 0.0
@@ -712,10 +776,12 @@ func _process(delta: float) -> void:
 
 
 func _poll_play(delta: float) -> void:
-	_step_dir(0, Input.get_axis("lk_left", "lk_right"), delta, _move_col)
-	_step_dir(1, Input.get_axis("lk_up", "lk_down"), delta, _select_shape)
+	_step_dir(0, _dir(0), delta, _move_col)
+	_step_dir(1, _dir(1), delta, _select_shape)
 	if Input.is_action_just_pressed("lk_rotate"):
-		_rotate()
+		_rotate(1)
+	if Input.is_action_just_pressed("lk_rotate_ccw"):
+		_rotate(-1)
 	if Input.is_action_just_pressed("lk_drop"):
 		_try_drop()
 	if Input.is_action_just_pressed("lk_menu") or Input.is_action_just_pressed("ui_cancel"):
@@ -723,8 +789,8 @@ func _poll_play(delta: float) -> void:
 
 
 func _poll_menu(delta: float) -> void:
-	_step_dir(1, Input.get_axis("lk_up", "lk_down"), delta, _menu_move)
-	_step_dir(0, Input.get_axis("lk_left", "lk_right"), delta, _menu_horizontal)
+	_step_dir(1, _dir(1), delta, _menu_move)
+	_step_dir(0, _dir(0), delta, _menu_horizontal)
 	if Input.is_action_just_pressed("lk_drop"):
 		_menu_activate()
 	if Input.is_action_just_pressed("lk_cancel") or Input.is_action_just_pressed("lk_menu") \
@@ -928,7 +994,7 @@ func _select_shape(d: int) -> void:
 	_refresh_trays()
 
 
-func _rotate() -> void:
+func _rotate(dir: int = 1) -> void:
 	if mode == Mode.TITLE:
 		return
 	if mode == Mode.PLAY and not _human_act():
@@ -936,7 +1002,7 @@ func _rotate() -> void:
 	var p := engine.turn
 	var s := int(selw[p])
 	var n: int = LinkxEngine.ors[s].size()
-	oiw[p] = (int(oiw[p]) + 1) % n
+	oiw[p] = wrapi(int(oiw[p]) + dir, 0, n)
 	snd.rotate()
 	_refresh_trays()
 
@@ -1044,7 +1110,7 @@ func _finish(winner: int, reason: String, group: Array = []) -> void:
 	stat_p1.text = str(engine.big_group(1))
 	stat_p2.text = str(engine.big_group(2))
 	stat_p2_lbl.text = "P2 最大連通" if two_p else "CPU 最大連通"
-	over_reason.text = reason
+	over_reason.text = "%s  (藍 %d · 金 %d)" % [reason, engine.big_group(1), engine.big_group(2)]
 	_refresh_trays()
 	var rid := run_id
 	await get_tree().create_timer(0.95 if group.size() > 0 else 0.35).timeout
