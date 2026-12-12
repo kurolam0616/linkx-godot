@@ -46,10 +46,17 @@ package.py               打包交付物到 /workspace/03-deliverables/linkx-god
 
 | 動作 | 綁定 |
 |---|---|
-| lk_left/right/up/down | ←→↑↓、十字鍵、左類比 X/Y |
-| lk_rotate | Z、B、X、RB |
-| lk_drop | X / Space / Enter、A |
-| lk_menu | Esc、Start |
+| lk_left/right/up/down | ←→↑↓、A/D/W/S、十字鍵、左類比 X/Y |
+| lk_rotate | Z、K、B、X、RB |
+| lk_drop（＝選單確認） | X / Space / Enter / J、A、Y |
+| lk_menu（＝選單返回） | Esc、Start |
+| lk_cancel | Backspace、Back |
+
+所有 joypad 事件都用 `device = -1` 綁定 —— 手掣 enumerate 成 #0 / #1 甚至同時有兩個
+裝置都會照觸發（實機上 RG Vita Pro 就係 #1，舊版綁死 0 所以成個 UI 冇反應）。
+
+`conf/buttons.cfg`（或執行檔旁 `conf/buttons.cfg`）可以逐個鍵覆蓋，
+`LINKX_PAD_DEBUG=1` 會逐個按鍵 print 去 log：方便唔改 build 就修好按鈕對應。
 
 方向用自家 repeat（0.32s 延遲 → 0.10s 連發），類比同數位共用同一條路徑。
 

@@ -1,0 +1,30 @@
+# LINKX 手柄按鈕對應（可選）
+#
+# 用法：把這個檔案複製成 conf/buttons.cfg 再改，例如
+#   cp buttons.cfg.example conf/buttons.cfg
+# 只有寫落去嘅項目會覆蓋預設，其餘照舊。改完重開遊戲就得（唔需要重裝）。
+#
+# 數值係 Godot 的 JoyButton 編號：
+#   A = 0      B = 1      X = 2      Y = 3
+#   BACK = 4   GUIDE = 5  START = 6
+#   L3 = 7     R3 = 8     LB = 9     RB = 10
+#   十字鍵：上 = 11  下 = 12  左 = 13  右 = 14
+#
+# 一個項目可以寫多個按鈕，用逗號分隔（任何一個按下都算）。
+#
+# 預設值（照抄喺下面，方便你改）：
+#
+# left   = 13
+# right  = 14
+# up     = 11
+# down   = 12
+# drop   = 0, 3        # 落下／選單確認：A 或 Y
+# rotate = 1, 2, 10    # 旋轉：B、X、RB
+# menu   = 6           # 選單／暫停：Start
+# cancel = 4           # 返回：Back（暫停選單用嚟繼續遊戲）
+#
+# 如果部機嘅 A／B 係相反（Nintendo 版面），多數唔需要改：
+# 因為 drop 已經同時接受 A 同 Y，而 Godot 係按「位置」對應。
+# 真係要換就寫：
+#   drop = 1
+#   rotate = 0, 2

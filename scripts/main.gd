@@ -33,6 +33,8 @@ var pill: LkPill
 var toast: Label
 var toast_t := 0.0
 var sound_btn: GradButton
+var pad_status: Label
+var _pad_tick := 0.0
 
 var title_ov: Control
 var over_ov: Control
@@ -72,6 +74,7 @@ func _ready() -> void:
 		hints_bar.visible = false
 	_show_title()
 	_set_first(first_turn, true)
+	_update_pad_status()
 	_capture_if_requested()
 
 
@@ -412,6 +415,10 @@ func _build_title_overlay() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(hint)
 
+	pad_status = _mk_label("", 19, Color(1, 1, 1, 0.38))
+	pad_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(pad_status)
+
 	title_buttons = [b1, b2, cpu, pvp]
 
 
@@ -528,33 +535,142 @@ func _build_touch_bar() -> void:
 
 
 # ==================================================================== input
+## Joypad button map.  Overridable with conf/buttons.cfg next to the executable
+## (or res://conf/buttons.cfg in the editor), so a pad whose face buttons are
+## wired the other way round can be fixed on the device without a rebuild.
+## Values are Godot JoyButton ids: A0 B1 X2 Y3 BACK4 GUIDE5 START6 LSTICK7
+## RSTICK8 LB9 RB10 DPAD_UP11 DPAD_DOWN12 DPAD_LEFT13 DPAD_RIGHT14
+var pad_map := {
+	"left": [JOY_BUTTON_DPAD_LEFT],
+	"right": [JOY_BUTTON_DPAD_RIGHT],
+	"up": [JOY_BUTTON_DPAD_UP],
+	"down": [JOY_BUTTON_DPAD_DOWN],
+	"drop": [JOY_BUTTON_A, JOY_BUTTON_Y],
+	"rotate": [JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER],
+	"menu": [JOY_BUTTON_START],
+	"cancel": [JOY_BUTTON_BACK],
+}
+var pad_debug := false
+
+
+func _pad_config_path() -> String:
+	var dir := OS.get_executable_path().get_base_dir()
+	var p := dir.path_join("conf/buttons.cfg")
+	if FileAccess.file_exists(p):
+		return p
+	if FileAccess.file_exists("res://conf/buttons.cfg"):
+		return "res://conf/buttons.cfg"
+	return ""
+
+
+func _load_pad_config() -> void:
+	var path := _pad_config_path()
+	if path == "":
+		return
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return
+	print("[pad] buttons.cfg: ", path)
+	while not f.eof_reached():
+		var line := f.get_line().strip_edges()
+		if line == "" or line.begins_with("#"):
+			continue
+		var eq := line.find("=")
+		if eq <= 0:
+			continue
+		var key := line.substr(0, eq).strip_edges().to_lower()
+		var raw := line.substr(eq + 1).strip_edges()
+		if not pad_map.has(key):
+			continue
+		var ids: Array = []
+		for part in raw.split(",", false):
+			if part.strip_edges().is_valid_int():
+				ids.append(int(part.strip_edges()))
+		if not ids.is_empty():
+			pad_map[key] = ids
+			print("[pad] override %s = %s" % [key, str(ids)])
+
+
 func _add_action(name: String, keys: Array, btns: Array, axis: Array = []) -> void:
 	if InputMap.has_action(name):
 		InputMap.erase_action(name)
-	InputMap.add_action(name, 0.5)
+	InputMap.add_action(name, 0.45)
 	for k in keys:
 		var e := InputEventKey.new()
 		e.physical_keycode = int(k)
 		InputMap.action_add_event(name, e)
 	for b in btns:
 		var je := InputEventJoypadButton.new()
+		je.device = -1          # match the pad whatever slot it enumerates as
 		je.button_index = int(b)
 		InputMap.action_add_event(name, je)
 	if axis.size() == 2:
 		var jm := InputEventJoypadMotion.new()
+		jm.device = -1
 		jm.axis = int(axis[0])
 		jm.axis_value = float(axis[1])
 		InputMap.action_add_event(name, jm)
 
 
 func _setup_actions() -> void:
-	_add_action("lk_left", [KEY_LEFT], [JOY_BUTTON_DPAD_LEFT], [JOY_AXIS_LEFT_X, -1.0])
-	_add_action("lk_right", [KEY_RIGHT], [JOY_BUTTON_DPAD_RIGHT], [JOY_AXIS_LEFT_X, 1.0])
-	_add_action("lk_up", [KEY_UP], [JOY_BUTTON_DPAD_UP], [JOY_AXIS_LEFT_Y, -1.0])
-	_add_action("lk_down", [KEY_DOWN], [JOY_BUTTON_DPAD_DOWN], [JOY_AXIS_LEFT_Y, 1.0])
-	_add_action("lk_rotate", [KEY_Z], [JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER])
-	_add_action("lk_drop", [KEY_X, KEY_SPACE, KEY_ENTER], [JOY_BUTTON_A])
-	_add_action("lk_menu", [KEY_ESCAPE], [JOY_BUTTON_START])
+	_load_pad_config()
+	pad_debug = OS.get_environment("LINKX_PAD_DEBUG") == "1"
+	# extra WASD / JKL keys: some handhelds pipe the pad through a keyboard
+	# mapper (gptokeyb etc.) instead of exposing a real joypad
+	_add_action("lk_left", [KEY_LEFT, KEY_A], pad_map["left"] + [JOY_BUTTON_DPAD_LEFT],
+			[JOY_AXIS_LEFT_X, -1.0])
+	_add_action("lk_right", [KEY_RIGHT, KEY_D], pad_map["right"] + [JOY_BUTTON_DPAD_RIGHT],
+			[JOY_AXIS_LEFT_X, 1.0])
+	_add_action("lk_up", [KEY_UP, KEY_W], pad_map["up"] + [JOY_BUTTON_DPAD_UP],
+			[JOY_AXIS_LEFT_Y, -1.0])
+	_add_action("lk_down", [KEY_DOWN, KEY_S], pad_map["down"] + [JOY_BUTTON_DPAD_DOWN],
+			[JOY_AXIS_LEFT_Y, 1.0])
+	_add_action("lk_rotate", [KEY_Z, KEY_K], pad_map["rotate"])
+	_add_action("lk_drop", [KEY_X, KEY_SPACE, KEY_ENTER, KEY_J], pad_map["drop"])
+	_add_action("lk_menu", [KEY_ESCAPE], pad_map["menu"])
+	_add_action("lk_cancel", [KEY_BACKSPACE], pad_map["cancel"])
+	_log_pads()
+
+
+func _log_pads() -> void:
+	var pads := Input.get_connected_joypads()
+	print("[pad] connected: ", pads)
+	for i in pads:
+		print("[pad] #%d %s  guid=%s" % [i, Input.get_joy_name(i), Input.get_joy_guid(i)])
+	if pads.is_empty():
+		print("[pad] 冇偵測到手掣（鍵盤/滑鼠/觸控仍然可用）")
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+
+
+func _update_pad_status() -> void:
+	if pad_status == null:
+		return
+	var pads := Input.get_connected_joypads()
+	var txt := ""
+	if pads.is_empty():
+		txt = "手掣：未偵測到（仍可用鍵盤／滑鼠／觸控）"
+	else:
+		var names := PackedStringArray()
+		for i in pads:
+			names.append("%s (#%d)" % [Input.get_joy_name(i), i])
+		txt = "手掣：" + " · ".join(names)
+	if pad_status.text != txt:
+		pad_status.text = txt
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	print("[pad] device %d %s" % [device, "connected" if connected else "disconnected"])
+	_log_pads()
+	_update_pad_status()
+
+
+func _input(event: InputEvent) -> void:
+	if not pad_debug:
+		return
+	if event is InputEventJoypadButton and event.pressed:
+		print("[pad] button %d" % event.button_index)
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.6:
+		print("[pad] axis %d = %.2f" % [event.axis, event.axis_value])
 
 
 func _step_dir(id: int, value: float, delta: float, cb: Callable) -> void:
@@ -580,6 +696,10 @@ func _step_dir(id: int, value: float, delta: float, cb: Callable) -> void:
 
 
 func _process(delta: float) -> void:
+	_pad_tick += delta
+	if _pad_tick > 1.0:
+		_pad_tick = 0.0
+		_update_pad_status()
 	if toast_t > 0.0:
 		toast_t -= delta
 		if toast_t <= 0.0:
@@ -598,7 +718,7 @@ func _poll_play(delta: float) -> void:
 		_rotate()
 	if Input.is_action_just_pressed("lk_drop"):
 		_try_drop()
-	if Input.is_action_just_pressed("lk_menu"):
+	if Input.is_action_just_pressed("lk_menu") or Input.is_action_just_pressed("ui_cancel"):
 		_open_pause()
 
 
@@ -606,9 +726,21 @@ func _poll_menu(delta: float) -> void:
 	_step_dir(1, Input.get_axis("lk_up", "lk_down"), delta, _menu_move)
 	_step_dir(0, Input.get_axis("lk_left", "lk_right"), delta, _menu_horizontal)
 	if Input.is_action_just_pressed("lk_drop"):
-		if not menu.is_empty():
-			menu[menu_i].activate()
-	if Input.is_action_just_pressed("lk_menu") and mode == Mode.PAUSE:
+		_menu_activate()
+	if Input.is_action_just_pressed("lk_cancel") or Input.is_action_just_pressed("lk_menu") \
+			or Input.is_action_just_pressed("ui_cancel"):
+		_menu_cancel()
+
+
+func _menu_activate() -> void:
+	if menu.is_empty():
+		return
+	snd.click()
+	menu[menu_i].activate()
+
+
+func _menu_cancel() -> void:
+	if mode == Mode.PAUSE:
 		_resume()
 
 
@@ -621,8 +753,14 @@ func _menu_move(d: int) -> void:
 
 
 func _menu_horizontal(d: int) -> void:
-	if mode == Mode.TITLE:
-		_set_first(0 if d < 0 else 1)
+	# left/right only walks between the two first-player buttons
+	if mode != Mode.TITLE or menu_i >= starter_btns.size():
+		return
+	var ni := clampi(menu_i + (1 if d > 0 else -1), 0, starter_btns.size() - 1)
+	if ni != menu_i:
+		menu_i = ni
+		_set_first(ni)
+		_update_focus()
 
 
 func _set_menu(buttons: Array, index: int) -> void:

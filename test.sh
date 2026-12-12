@@ -10,6 +10,9 @@ cd "$(dirname "$0")"
 echo "=== rules + AI ==="
 "$GODOT" --headless --path . --script tests/test_engine.gd 2>&1 | grep -v '^Godot Engine'
 
+echo "=== gamepad UI walk-through (all screens) ==="
+"$GODOT" --headless --path . --script tests/test_pad_ui.gd 2>&1 | grep -v '^Godot Engine'
+
 echo "=== input (gamepad / keyboard) ==="
 "$GODOT" --headless --path . --script tests/test_input.gd 2>&1 | grep -v '^Godot Engine'
 

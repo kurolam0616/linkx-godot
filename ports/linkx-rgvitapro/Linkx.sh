@@ -55,6 +55,10 @@ unset SDL_AUDIODRIVER
 [ -f "$CONFDIR/no_glow" ] && export LINKX_NO_GLOW=1
 echo "LINKX_NO_GLOW=${LINKX_NO_GLOW:-0}"
 
+# 手柄除錯：conf/pad_debug 存在就會逐個按鍵 print 落 log.txt
+[ -f "$CONFDIR/pad_debug" ] && export LINKX_PAD_DEBUG=1
+echo "LINKX_PAD_DEBUG=${LINKX_PAD_DEBUG:-0}"
+
 RES="${DISPLAY_WIDTH:-1920}x${DISPLAY_HEIGHT:-1080}"
 
 # 依次試 wayland → x11 → 由 Godot 自己揀

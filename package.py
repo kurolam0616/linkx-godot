@@ -113,10 +113,10 @@ def main() -> int:
   • 僵局計分：雙方都無處可落子時，最大連通區塊格數多者勝
 
 操作
-  欄位      ← →        滑鼠移動      十字鍵 ← →
-  選方塊    ↑ ↓        點側欄        十字鍵 ↑ ↓
-  旋轉鏡像  Z           右鍵 / 滾輪   B / X / RB
-  落下      X / Space   左鍵          A
+  欄位      ← →        滑鼠移動      十字鍵 ← → ／左類比
+  選方塊    ↑ ↓        點側欄        十字鍵 ↑ ↓ ／左類比
+  旋轉鏡像  Z / K       右鍵 / 滾輪   B / X / RB
+  落下      X / Space   左鍵          A（或 Y）
   選單/暫停 Esc                        Start
   退出遊戲  右上「退出」／暫停選單 → 退出遊戲
   觸控：下方六個按鈕（Android）
@@ -176,6 +176,8 @@ def main() -> int:
     shutil.copy2(ARM, game / "linkx")
     os.chmod(game / "linkx", 0o755)
     shutil.copy2(icon, game / "icon.png")
+    shutil.copy2(ROOT / "ports" / "linkx-rgvitapro" / "buttons.cfg.example",
+                 game / "buttons.cfg.example")
     if (SHOTS / "02_play.png").exists():
         shutil.copy2(SHOTS / "02_play.png", game / "screenshot.png")
     (game / "README.txt").write_text(readme_common + """RG Vita Pro / ROCKNIX aarch64（PortMaster 版）
@@ -190,8 +192,16 @@ def main() -> int:
   linkx        Godot 4.7 aarch64 原生執行檔（PCK 已內嵌）
   Linkx.sh     PortMaster 啟動器（依次試 wayland → x11 → 自動）
 
-手掣：Godot 直接讀 /dev/input，唔需要 SDL 對應；十字鍵／左類比移動，
-      A 落下，B／X 旋轉，Start 暫停，暫停選單有「退出遊戲」。
+手掣：Godot 直接讀 /dev/input，唔需要 SDL 對應。
+      十字鍵／左類比：移動欄位、選方塊
+      A（或 Y）：落下、選單確認；B／X／RB：旋轉；Start：選單／暫停；Back：返回
+      Start → 暫停選單有「繼續遊戲 / 返回主選單 / 退出遊戲」
+
+手柄有問題時點查：
+  1. 睇 log.txt 頭幾行，會印 [pad] connected: [...] 同每個手掣嘅名／GUID。
+     如果係 [pad] connected: []，即係 OS 層面冇手掣俾 Godot 睇到（權限／驅動問題）。
+  2. 需要更詳細嘅按鍵紀錄：喺 conf/ 放一個叫 pad_debug 嘅空檔案，會 print 每次按鍵。
+  3. 按鍵對應唔對：cp buttons.cfg.example conf/buttons.cfg 再改（唔需要重裝）。
 
 如果方塊睇落發白／透光（部分 Mali/Panfrost 驅動嘅 alpha blending）：
   建立空檔案 Linkx/conf/no_glow 就會關掉外發光（或者自己 export LINKX_NO_GLOW=1）。
